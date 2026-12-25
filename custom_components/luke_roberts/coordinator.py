@@ -7,8 +7,9 @@ import time
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -73,6 +74,7 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LampState]):
         )
         self.lamp = lamp
         self._scenes_read_at = 0.0
+        self._security_code_issue_id = f"security_code_{entry.entry_id}"
 
     async def _async_setup(self) -> None:
         """Read the scene list once before the first poll."""
@@ -80,6 +82,7 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LampState]):
             await self.lamp.update_scenes()
         except LukeRobertsForbiddenError as err:
             # Permanent until the user removes the code in the app.
+            self.async_create_security_code_issue()
             raise ConfigEntryError(
                 translation_domain=DOMAIN, translation_key="security_code"
             ) from err
@@ -108,14 +111,31 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LampState]):
                 refresh_scenes=refresh_scenes, disconnect_after=True
             )
         except LukeRobertsForbiddenError as err:
+            self.async_create_security_code_issue()
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="security_code"
             ) from err
         except LukeRobertsError as err:
             raise _update_failed(err) from err
+        # Every poll sends a ping, so the lamp accepts commands (again).
+        ir.async_delete_issue(self.hass, DOMAIN, self._security_code_issue_id)
         if refresh_scenes:
             self._scenes_read_at = time.monotonic()
         return state
+
+    @callback
+    def async_create_security_code_issue(self) -> None:
+        """Tell the user that a security code makes the lamp reject commands."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self._security_code_issue_id,
+            config_entry_id=self.config_entry.entry_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="security_code",
+            translation_placeholders={"name": self.config_entry.title},
+        )
 
     def async_publish_lamp_state(self) -> None:
         """Push the library's state to all entities after a command."""

@@ -58,6 +58,7 @@ class LukeRobertsEntity(CoordinatorEntity[LukeRobertsCoordinator]):
         try:
             await call
         except LukeRobertsForbiddenError as err:
+            self.coordinator.async_create_security_code_issue()
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="security_code"
             ) from err

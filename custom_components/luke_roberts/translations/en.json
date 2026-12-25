@@ -53,5 +53,11 @@
     "unknown_effect": {
       "message": "The lamp has no scene named \"{effect}\"."
     }
+  },
+  "issues": {
+    "security_code": {
+      "title": "{name} has a Bluetooth security code",
+      "description": "The lamp {name} rejects all commands because a Bluetooth security code is set. Home Assistant cannot control it until the code is removed.\n\n1. Open the Luke Roberts app and remove the security code of the lamp.\n2. Close the app, because the lamp accepts only one Bluetooth connection at a time.\n3. Reload the Luke Roberts integration under **Settings > Devices & services**."
+    }
   }
 }

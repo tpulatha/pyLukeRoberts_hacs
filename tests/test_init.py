@@ -9,6 +9,8 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from pylukeroberts import (
     LukeRobertsBadCommandError,
     LukeRobertsConnectionError,
@@ -20,7 +22,11 @@ from pytest_homeassistant.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
 
-from custom_components.luke_roberts.const import SCENE_REFRESH_INTERVAL, UPDATE_INTERVAL
+from custom_components.luke_roberts.const import (
+    DOMAIN,
+    SCENE_REFRESH_INTERVAL,
+    UPDATE_INTERVAL,
+)
 
 from .conftest import ADDRESS
 
@@ -139,6 +145,58 @@ async def test_poll_failure_is_logged_once(
     await poll(hass, freezer)
     await poll(hass, freezer)
     assert log_levels(caplog) == [level]
+
+
+def security_code_issue(hass: HomeAssistant, entry) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"security_code_{entry.entry_id}")
+
+
+async def test_security_code_issue_from_setup(
+    hass: HomeAssistant, config_entry, lamp
+) -> None:
+    lamp.update_scenes.side_effect = LukeRobertsForbiddenError(0xFC)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    issue = security_code_issue(hass, config_entry)
+    assert issue is not None
+    assert issue.severity is ir.IssueSeverity.ERROR
+    assert not issue.is_fixable
+    assert issue.config_entry_id == config_entry.entry_id
+
+    # Code removed in the app, integration reloaded.
+    lamp.update_scenes.side_effect = None
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert security_code_issue(hass, config_entry) is None
+
+
+async def test_security_code_issue_from_poll(
+    hass: HomeAssistant, setup_integration, lamp, freezer: FrozenDateTimeFactory
+) -> None:
+    assert security_code_issue(hass, setup_integration) is None
+
+    lamp.update.side_effect = LukeRobertsForbiddenError(0xFC)
+    await poll(hass, freezer)
+    assert security_code_issue(hass, setup_integration) is not None
+    await poll(hass, freezer)
+    assert security_code_issue(hass, setup_integration) is not None
+
+    lamp.update.side_effect = lamp._update
+    await poll(hass, freezer)
+    assert security_code_issue(hass, setup_integration) is None
+
+
+async def test_security_code_issue_from_command(
+    hass: HomeAssistant, setup_integration, lamp, freezer: FrozenDateTimeFactory
+) -> None:
+    lamp.switch_off.side_effect = LukeRobertsForbiddenError(0xFC)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "light", "turn_off", {"entity_id": "light.luvo"}, blocking=True
+        )
+    assert security_code_issue(hass, setup_integration) is not None
+
+    await poll(hass, freezer)
+    assert security_code_issue(hass, setup_integration) is None
 
 
 async def test_scene_list_is_refreshed_periodically(
