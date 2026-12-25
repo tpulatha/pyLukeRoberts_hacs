@@ -69,7 +69,8 @@ automation:
   background) — it holds connections to all lamps in range while open.
 - **Commands rejected:** if a Bluetooth *security code* is set in the Luke
   Roberts app, the lamp rejects all API commands. Setup detects this and
-  shows an error. Remove the code to use this integration.
+  shows an error; if the code is set later, a repair issue appears under
+  **Settings → Repairs**. Remove the code to use this integration.
 - **New scenes missing:** the scene list is re-read every 30 minutes; reload
   the integration to pick up changes immediately.
 - **Uplight/Downlight show wrong state:** their changes are transient by

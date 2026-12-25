@@ -26,7 +26,7 @@ custom_components/luke_roberts/
   manifest.json     Bluetooth matcher, library pin, integration version
   translations/en.json, translations/de.json (en.json is the source)
   icons.json, brand/
-tests/              pytest-homeassistant-custom-component suite, library fully faked
+tests/              pytest-homeassistant suite, library fully faked
 hacs.json           HACS metadata and minimum HA version
 config/             gitignored local HA instance for manual testing
 venv/               gitignored HA runtime environment for config/
@@ -108,11 +108,16 @@ Defaults before first use: uplight HS `(30, 100)`, downlight 3000 K, brightness 
 |---|---|---|
 | `LukeRobertsForbiddenError` | config flow | form error `security_code` |
 | other `LukeRobertsError` | config flow | form error `cannot_connect` |
+| any other exception | config flow | logged with traceback, form error `unknown` |
 | `LukeRobertsForbiddenError` | first scene read | `ConfigEntryError`, permanent until the user removes the code |
+| `LukeRobertsForbiddenError` | poll | `UpdateFailed` |
+| `LukeRobertsConnectionError`, or lamp not seen by any adapter | first scene read or poll | `UpdateFailedUnreachable`, logged once at info level; the library is not called while the lamp is not seen |
 | other `LukeRobertsError` | first scene read or poll | `UpdateFailed`, HA retries |
 | `LukeRobertsForbiddenError` | entity command | `HomeAssistantError` `security_code` |
 | other `LukeRobertsError` | entity command | `HomeAssistantError` `command_failed` |
 | unknown effect or option | entity command | `ServiceValidationError` `unknown_effect` |
+
+Outside the config flow, every `LukeRobertsForbiddenError` also creates the repair issue `security_code_<entry_id>`. The next successful poll deletes it, because every poll sends a ping.
 
 All user-facing messages are translation keys.
 A new key must be added to `translations/en.json` (the source) and `translations/de.json`.
