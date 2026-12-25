@@ -27,6 +27,14 @@
     }
   },
   "entity": {
+    "button": {
+      "next_scene": {
+        "name": "Next scene"
+      },
+      "previous_scene": {
+        "name": "Previous scene"
+      }
+    },
     "light": {
       "uplight": {
         "name": "Uplight"

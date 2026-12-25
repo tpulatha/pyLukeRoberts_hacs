@@ -12,18 +12,16 @@ from homeassistant.components.light import (
     LightServiceArgument,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from pylukeroberts.const import MAX_KELVIN, MIN_KELVIN, SCENE_OFF
 
-from .const import DOMAIN
 from .coordinator import (
     LukeRobertsConfigEntry,
     LukeRobertsCoordinator,
     PartState,
     saturation_to_byte,
 )
-from .entity import LukeRobertsEntity
+from .entity import LukeRobertsEntity, scene_id_from_label
 
 # One BLE lamp, one conversation at a time.
 PARALLEL_UPDATES = 1
@@ -95,36 +93,28 @@ class LukeRobertsLight(LukeRobertsEntity, LightEntity):
 
     @property
     def effect(self) -> str | None:
-        lamp = self.coordinator.data.lamp
         # The scene stays Off while only the uplight or downlight is lit.
-        return None if lamp.current_scene_id == SCENE_OFF else lamp.current_scene_name
+        return self._effects.get(self.coordinator.data.lamp.current_scene_id)
 
     @property
     def effect_list(self) -> list[str]:
-        return [
-            scene.name
-            for scene in self.coordinator.data.lamp.scenes
-            if scene.id != SCENE_OFF
-        ]
+        return list(self._effects.values())
+
+    @property
+    def _effects(self) -> dict[int, str]:
+        labels = self.coordinator.data.scene_labels
+        return {
+            scene_id: label
+            for scene_id, label in labels.items()
+            if scene_id != SCENE_OFF
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the lamp on, optionally selecting a scene or adjusting it."""
-        scene_id: int | None = None
-        if (effect := kwargs.get(LightServiceArgument.EFFECT)) is not None:
-            scene_id = next(
-                (
-                    scene.id
-                    for scene in self.coordinator.data.lamp.scenes
-                    if scene.name == effect and scene.id != SCENE_OFF
-                ),
-                None,
-            )
-            if scene_id is None:
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN,
-                    translation_key="unknown_effect",
-                    translation_placeholders={"effect": str(effect)},
-                )
+        effect = kwargs.get(LightServiceArgument.EFFECT)
+        scene_id = (
+            None if effect is None else scene_id_from_label(self._effects, effect)
+        )
         kelvin = kwargs.get(LightServiceArgument.COLOR_TEMP_KELVIN)
         brightness = kwargs.get(LightServiceArgument.BRIGHTNESS)
         await self.coordinator.async_turn_on(

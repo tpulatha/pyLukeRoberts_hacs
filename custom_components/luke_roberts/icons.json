@@ -1,5 +1,13 @@
 {
   "entity": {
+    "button": {
+      "next_scene": {
+        "default": "mdi:skip-next"
+      },
+      "previous_scene": {
+        "default": "mdi:skip-previous"
+      }
+    },
     "light": {
       "uplight": {
         "default": "mdi:wall-sconce-flat"

@@ -16,7 +16,7 @@ from .coordinator import (
     device_not_found_placeholders,
 )
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SELECT]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.LIGHT, Platform.SELECT]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -61,6 +62,17 @@ class LukeRobertsData:
     lamp: LampState
     uplight: PartState | None = None
     downlight: PartState | None = None
+
+    @property
+    def scene_labels(self) -> dict[int, str]:
+        """Unique label of each scene by id; equal names get the id appended."""
+        names = Counter(scene.name for scene in self.lamp.scenes)
+        return {
+            scene.id: scene.name
+            if names[scene.name] == 1
+            else f"{scene.name} ({scene.id})"
+            for scene in self.lamp.scenes
+        }
 
 
 def saturation_to_byte(saturation: float) -> int:
@@ -181,6 +193,12 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LukeRobertsData]):
             state = await self.lamp.update(
                 refresh_scenes=refresh_scenes, disconnect_after=True
             )
+            if not refresh_scenes and state.current_scene_name is None:
+                # A scene added in the app. This still uses the same connection.
+                refresh_scenes = True
+                state = await self.lamp.update(
+                    refresh_scenes=True, disconnect_after=True
+                )
         except LukeRobertsForbiddenError as err:
             self.async_create_security_code_issue()
             raise UpdateFailed(
@@ -304,6 +322,12 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LukeRobertsData]):
         with self._command():
             self._forget_parts()
             await self.lamp.select_scene(scene_id)
+
+    async def async_step_scene(self, direction: int) -> None:
+        """Select the next (1) or previous (-1) scene in the order of the app."""
+        with self._command():
+            self._forget_parts()
+            await self.lamp.next_scene_by_brightness(direction)
 
     async def async_set_uplight(self, part: PartState) -> None:
         """Change only the uplight."""

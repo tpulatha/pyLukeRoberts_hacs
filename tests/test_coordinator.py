@@ -52,6 +52,8 @@ async def test_poll_after_part_command_keeps_parts(
         lambda c: c.async_turn_on(1),
         lambda c: c.async_turn_on(2, brightness=20, kelvin=3000),
         lambda c: c.async_turn_off(),
+        lambda c: c.async_step_scene(1),
+        lambda c: c.async_step_scene(-1),
     ],
 )
 async def test_scene_selection_forgets_parts(coordinator, command) -> None:

@@ -87,6 +87,7 @@ class FakeLamp:
         self.activate = AsyncMock(side_effect=self._activate)
         self.select_scene = AsyncMock(side_effect=self._activate)
         self.switch_off = AsyncMock(side_effect=self._switch_off)
+        self.next_scene_by_brightness = AsyncMock(side_effect=self._next_scene)
         self.set_immediate_light = AsyncMock(side_effect=self._set_immediate_light)
         self.set_ble_device_and_advertisement_data = MagicMock()
 
@@ -141,6 +142,13 @@ class FakeLamp:
 
     async def _switch_off(self) -> None:
         await self._activate(0)
+
+    async def _next_scene(self, direction: int) -> None:
+        ids = [scene.id for scene in self.scenes]
+        index = ids.index(self.current_scene_id) + direction
+        if index in range(1, len(ids)):  # stops at both ends, never selects Off
+            self._enter_scene(ids[index])
+        self._read()
 
     async def _set_immediate_light(
         self, uplight: Uplight | None = None, downlight: Downlight | None = None

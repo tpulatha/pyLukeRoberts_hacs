@@ -27,6 +27,14 @@
     }
   },
   "entity": {
+    "button": {
+      "next_scene": {
+        "name": "Nächste Szene"
+      },
+      "previous_scene": {
+        "name": "Vorherige Szene"
+      }
+    },
     "light": {
       "uplight": {
         "name": "Indirektes Licht"

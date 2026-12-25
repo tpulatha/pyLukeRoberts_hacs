@@ -4,12 +4,10 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import LukeRobertsConfigEntry, LukeRobertsCoordinator
-from .entity import LukeRobertsEntity
+from .entity import LukeRobertsEntity, scene_id_from_label
 
 PARALLEL_UPDATES = 1
 
@@ -33,19 +31,15 @@ class LukeRobertsSceneSelect(LukeRobertsEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return [scene.name for scene in self.coordinator.data.lamp.scenes]
+        return list(self.coordinator.data.scene_labels.values())
 
     @property
     def current_option(self) -> str | None:
-        return self.coordinator.data.lamp.current_scene_name
+        data = self.coordinator.data
+        return data.scene_labels.get(data.lamp.current_scene_id)
 
     async def async_select_option(self, option: str) -> None:
-        for scene in self.coordinator.data.lamp.scenes:
-            if scene.name == option:
-                await self.coordinator.async_select_scene(scene.id)
-                return
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="unknown_effect",
-            translation_placeholders={"effect": option},
+        """Select a scene."""
+        await self.coordinator.async_select_scene(
+            scene_id_from_label(self.coordinator.data.scene_labels, option)
         )
