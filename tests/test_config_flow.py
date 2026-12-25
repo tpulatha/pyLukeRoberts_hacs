@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pylukeroberts import LukeRobertsConnectionError, LukeRobertsForbiddenError
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.luke_roberts.const import DOMAIN
 
@@ -17,6 +18,16 @@ from .conftest import ADDRESS, make_service_info
 
 FLOW_LAMP = "custom_components.luke_roberts.config_flow.LuvoLamp"
 DISCOVERED = "custom_components.luke_roberts.config_flow.async_discovered_service_info"
+
+
+FLOW_ERRORS = pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        (LukeRobertsForbiddenError(0xFC), "security_code"),
+        (LukeRobertsConnectionError("nope"), "cannot_connect"),
+        (RuntimeError("bug"), "unknown"),
+    ],
+)
 
 
 @pytest.fixture
@@ -45,20 +56,14 @@ async def test_bluetooth_discovery(hass: HomeAssistant, flow_lamp) -> None:
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Luvo"
+    assert result["title"] == "Luvo EEFF"
     assert result["data"] == {CONF_ADDRESS: ADDRESS}
     assert result["result"].unique_id == ADDRESS
     flow_lamp.ping.assert_awaited_once()
     flow_lamp.stop.assert_awaited_once()
 
 
-@pytest.mark.parametrize(
-    ("error", "key"),
-    [
-        (LukeRobertsForbiddenError(0xFC), "security_code"),
-        (LukeRobertsConnectionError("nope"), "cannot_connect"),
-    ],
-)
+@FLOW_ERRORS
 async def test_bluetooth_confirm_errors_and_recovery(
     hass: HomeAssistant, flow_lamp, error, key
 ) -> None:
@@ -100,11 +105,16 @@ async def test_user_flow(hass: HomeAssistant, flow_lamp) -> None:
             result["flow_id"], {CONF_ADDRESS: ADDRESS}
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Luvo EEFF"
     assert result["data"] == {CONF_ADDRESS: ADDRESS}
+    assert result["result"].unique_id == ADDRESS
 
 
-async def test_user_flow_cannot_connect(hass: HomeAssistant, flow_lamp) -> None:
-    flow_lamp.ping.side_effect = LukeRobertsConnectionError("nope")
+@FLOW_ERRORS
+async def test_user_flow_errors_and_recovery(
+    hass: HomeAssistant, flow_lamp, error, key
+) -> None:
+    flow_lamp.ping.side_effect = error
     with patch(DISCOVERED, return_value=[make_service_info()]):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_USER}
@@ -112,8 +122,52 @@ async def test_user_flow_cannot_connect(hass: HomeAssistant, flow_lamp) -> None:
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_ADDRESS: ADDRESS}
         )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "cannot_connect"}
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": key}
+
+        flow_lamp.ping.side_effect = None
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_ADDRESS: ADDRESS}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == ADDRESS
+
+
+async def test_user_flow_hides_configured_lamp(
+    hass: HomeAssistant, config_entry, flow_lamp
+) -> None:
+    with patch(DISCOVERED, return_value=[make_service_info()]):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_devices_found"
+
+
+async def test_user_flow_lamp_configured_meanwhile(
+    hass: HomeAssistant, flow_lamp
+) -> None:
+    with patch(DISCOVERED, return_value=[make_service_info()]):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS).add_to_hass(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_ADDRESS: ADDRESS}
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    flow_lamp.ping.assert_not_awaited()
+
+
+async def test_title_of_lamp_without_name(hass: HomeAssistant, flow_lamp) -> None:
+    info = make_service_info()
+    info.name = ADDRESS  # what Home Assistant reports when there is no name
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_BLUETOOTH}, data=info
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["title"] == ADDRESS
 
 
 async def test_user_flow_no_devices(hass: HomeAssistant) -> None:

@@ -20,7 +20,12 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _title(discovery_info: BluetoothServiceInfoBleak) -> str:
-    return discovery_info.name or discovery_info.address
+    """Name plus the end of the address, so that two lamps can be told apart."""
+    address = discovery_info.address
+    name = discovery_info.name
+    if not name or name == address:
+        return address
+    return f"{name} {address.replace(':', '').replace('-', '')[-4:]}"
 
 
 async def _async_validate(discovery_info: BluetoothServiceInfoBleak) -> str | None:
@@ -33,6 +38,9 @@ async def _async_validate(discovery_info: BluetoothServiceInfoBleak) -> str | No
     except LukeRobertsError:
         _LOGGER.debug("Cannot connect to %s", discovery_info.address, exc_info=True)
         return "cannot_connect"
+    except Exception:
+        _LOGGER.exception("Unexpected error while connecting to the lamp")
+        return "unknown"
     finally:
         await lamp.stop()
     return None

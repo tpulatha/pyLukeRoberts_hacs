@@ -6,6 +6,9 @@
         "description": "Wähle die Luke Roberts Lampe aus, die hinzugefügt werden soll.",
         "data": {
           "address": "Lampe"
+        },
+        "data_description": {
+          "address": "Lampen in Bluetooth-Reichweite, die noch nicht eingerichtet sind. Die letzten vier Zeichen des Namens sind das Ende der Bluetooth-Adresse."
         }
       },
       "bluetooth_confirm": {
@@ -14,7 +17,8 @@
     },
     "error": {
       "cannot_connect": "Verbindung zur Lampe fehlgeschlagen. Schließe die Luke Roberts App und stelle sicher, dass die Lampe in Bluetooth-Reichweite ist.",
-      "security_code": "Für die Lampe ist ein Bluetooth-Sicherheitscode gesetzt. Entferne ihn in der Luke Roberts App und versuche es erneut."
+      "security_code": "Für die Lampe ist ein Bluetooth-Sicherheitscode gesetzt. Entferne ihn in der Luke Roberts App und versuche es erneut.",
+      "unknown": "Unerwarteter Fehler. Einzelheiten stehen im Protokoll von Home Assistant."
     },
     "abort": {
       "already_configured": "Diese Lampe ist bereits eingerichtet.",
