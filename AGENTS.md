@@ -152,7 +152,7 @@ It also runs weekly, then with an extra job that tests against the newest Home A
 ```bash
 # Tests: .venv-test/ is the dedicated, gitignored Python 3.14 test environment
 python3.14 -m venv .venv-test                                    # only if it is missing
-.venv-test/bin/pip install -r requirements_test.txt              # only if it is missing
+.venv-test/bin/pip install -r requirements_test.txt pytest-cov   # only if it is missing
 .venv-test/bin/pytest -q                                         # add "-n 4" to run in parallel
 .venv-test/bin/pytest -q --cov=custom_components/luke_roberts --cov-report=term-missing
 
