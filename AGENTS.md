@@ -24,7 +24,7 @@ custom_components/luke_roberts/
   diagnostics.py    redacted diagnostics dump
   const.py          DOMAIN, poll intervals; re-exports SERVICE_UUID from the library
   manifest.json     Bluetooth matcher, library pin, integration version
-  strings.json, translations/en.json, translations/de.json
+  translations/en.json, translations/de.json (en.json is the source)
   icons.json, brand/
 tests/              pytest-homeassistant-custom-component suite, library fully faked
 hacs.json           HACS metadata and minimum HA version
@@ -115,7 +115,7 @@ Defaults before first use: uplight HS `(30, 100)`, downlight 3000 K, brightness 
 | unknown effect or option | entity command | `ServiceValidationError` `unknown_effect` |
 
 All user-facing messages are translation keys.
-A new key must be added to `strings.json`, `translations/en.json` (identical copy, required for custom components) and `translations/de.json`.
+A new key must be added to `translations/en.json` (the source) and `translations/de.json`.
 
 ## Commands
 

@@ -39,7 +39,7 @@
   },
   "exceptions": {
     "device_not_found": {
-      "message": "Die Luke Roberts Lampe {address} wurde von keinem Bluetooth-Adapter oder Proxy gefunden."
+      "message": "Die Luke Roberts Lampe {address} wurde von keinem Bluetooth-Adapter oder Proxy gefunden: {reason}"
     },
     "security_code": {
       "message": "Die Lampe hat den Befehl abgelehnt, weil ein Bluetooth-Sicherheitscode gesetzt ist. Entferne ihn in der Luke Roberts App."

@@ -39,7 +39,7 @@
   },
   "exceptions": {
     "device_not_found": {
-      "message": "Luke Roberts lamp {address} was not found by any Bluetooth adapter or proxy."
+      "message": "Luke Roberts lamp {address} was not found by any Bluetooth adapter or proxy: {reason}"
     },
     "security_code": {
       "message": "The lamp rejected the command because a Bluetooth security code is set. Remove it in the Luke Roberts app."

@@ -39,6 +39,9 @@ async def test_setup_device_not_found(hass: HomeAssistant, config_entry, lamp) -
     ):
         await hass.config_entries.async_setup(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    placeholders = config_entry.error_reason_translation_placeholders
+    assert placeholders["address"] == ADDRESS
+    assert placeholders["reason"]
 
 
 async def test_setup_connection_error_retries(

@@ -6,13 +6,10 @@ import math
 from typing import Any
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ATTR_COLOR_TEMP_KELVIN,
-    ATTR_EFFECT,
-    ATTR_HS_COLOR,
     ColorMode,
     LightEntity,
     LightEntityFeature,
+    LightServiceArgument,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
@@ -111,7 +108,7 @@ class LukeRobertsLight(LukeRobertsEntity, LightEntity):
         """Turn the lamp on, optionally selecting a scene or adjusting it."""
         lamp = self.coordinator.lamp
         scene_id: int | None = None
-        if (effect := kwargs.get(ATTR_EFFECT)) is not None:
+        if (effect := kwargs.get(LightServiceArgument.EFFECT)) is not None:
             scene_id = next(
                 (
                     scene.id
@@ -126,11 +123,11 @@ class LukeRobertsLight(LukeRobertsEntity, LightEntity):
                     translation_key="unknown_effect",
                     translation_placeholders={"effect": str(effect)},
                 )
-        kelvin = kwargs.get(ATTR_COLOR_TEMP_KELVIN)
+        kelvin = kwargs.get(LightServiceArgument.COLOR_TEMP_KELVIN)
         if kelvin is not None:
             kelvin = clamp_kelvin(kelvin)
-        hs_color = kwargs.get(ATTR_HS_COLOR)
-        brightness = kwargs.get(ATTR_BRIGHTNESS)
+        hs_color = kwargs.get(LightServiceArgument.HS_COLOR)
+        brightness = kwargs.get(LightServiceArgument.BRIGHTNESS)
 
         async def _apply() -> None:
             if scene_id is not None:
@@ -209,8 +206,10 @@ class LukeRobertsUplight(LukeRobertsTransientLight):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the uplight color and brightness."""
-        hs_color = kwargs.get(ATTR_HS_COLOR, self._attr_hs_color)
-        brightness = kwargs.get(ATTR_BRIGHTNESS, self._attr_brightness) or 255
+        hs_color = kwargs.get(LightServiceArgument.HS_COLOR, self._attr_hs_color)
+        brightness = (
+            kwargs.get(LightServiceArgument.BRIGHTNESS, self._attr_brightness) or 255
+        )
         await self._async_lamp_call(
             self.coordinator.lamp.set_immediate_light(
                 uplight=self._packet(hs_color, brightness)
@@ -248,9 +247,13 @@ class LukeRobertsDownlight(LukeRobertsTransientLight):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the downlight color temperature and brightness."""
         kelvin = clamp_kelvin(
-            kwargs.get(ATTR_COLOR_TEMP_KELVIN, self._attr_color_temp_kelvin)
+            kwargs.get(
+                LightServiceArgument.COLOR_TEMP_KELVIN, self._attr_color_temp_kelvin
+            )
         )
-        brightness = kwargs.get(ATTR_BRIGHTNESS, self._attr_brightness) or 255
+        brightness = (
+            kwargs.get(LightServiceArgument.BRIGHTNESS, self._attr_brightness) or 255
+        )
         await self._async_lamp_call(
             self.coordinator.lamp.set_immediate_light(
                 downlight=Downlight(kelvin=kelvin, brightness=brightness)

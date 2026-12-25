@@ -11,8 +11,8 @@ from homeassistant.components.bluetooth import (
 )
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS
+import probatio
 from pylukeroberts import LukeRobertsError, LukeRobertsForbiddenError, LuvoLamp
-import voluptuous as vol
 
 from .const import DOMAIN, SERVICE_UUID
 
@@ -110,9 +110,9 @@ class LukeRobertsConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_ADDRESS): vol.In(
+                    probatio.Required(CONF_ADDRESS): probatio.In(
                         {
                             address: f"{_title(info)} ({address})"
                             for address, info in self._discovered_devices.items()

@@ -15,7 +15,7 @@ from .coordinator import LukeRobertsConfigEntry, LukeRobertsCoordinator
 PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SELECT]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) -> None:
     """Set up a Luke Roberts lamp from a config entry."""
     address: str = entry.data[CONF_ADDRESS].upper()
     ble_device = bluetooth.async_ble_device_from_address(
@@ -25,7 +25,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) 
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="device_not_found",
-            translation_placeholders={"address": address},
+            translation_placeholders={
+                "address": address,
+                "reason": bluetooth.async_address_reachability_diagnostics(
+                    hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION
+                ),
+            },
         )
 
     lamp = LuvoLamp(
@@ -51,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) 
             hass,
             _async_device_seen,
             BluetoothCallbackMatcher(address=address, connectable=True),
-            bluetooth.BluetoothScanningMode.ACTIVE,
+            bluetooth.BluetoothScanningMode.PASSIVE,
         )
     )
     entry.async_on_unload(lamp.stop)
@@ -60,11 +65,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) 
 
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    return True
 
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: LukeRobertsConfigEntry
-) -> bool:
+) -> None:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)

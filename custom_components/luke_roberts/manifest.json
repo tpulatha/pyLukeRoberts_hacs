@@ -7,10 +7,16 @@
       "connectable": true
     }
   ],
+  "categories": [
+    "lighting.bulbs_lamps"
+  ],
   "codeowners": [
     "@tpulatha"
   ],
   "config_flow": true,
+  "connectivity": [
+    "bluetooth"
+  ],
   "dependencies": [
     "bluetooth_adapters"
   ],
