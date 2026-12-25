@@ -90,7 +90,7 @@ by the `pylukeroberts` library. Attach that file to a
 - On/off is scene-based: turning the lamp on selects the lamp's default scene, turning it off selects the "Off" scene.
 - Brightness and color changes modify the currently active scene and are not persisted by the lamp across power cycles (this mirrors the lamp's BLE API).
 - The lamp does not report brightness/color back, so those attributes are optimistic and are cleared when the scene changes; the active scene and on/off state are polled from the lamp every 60 s. The connection is released right after each poll so the Luke Roberts app can still reach the lamp.
-- Requires Home Assistant 2026.4 or newer.
+- Requires Home Assistant 2026.12 or newer.
 
 ## Development
 

@@ -1,14 +1,14 @@
-# Home Assistant test harness, pinned to HA 2026.10.4
-pytest-homeassistant-custom-component==0.13.375
-pylukeroberts==0.8.0
+# Official Home Assistant test package, pinned to HA 2026.12.3
+pytest-homeassistant[bluetooth]==2026.12.3
+pylukeroberts==0.9.0
 
-# Requirements of the bluetooth and usb components (not installed by the harness)
+# Requirements of the bluetooth and usb components of that HA release
 bleak==3.0.2
 bleak-retry-connector==4.7.1
 bluetooth-adapters==2.4.0
 bluetooth-auto-recovery==1.6.4
 bluetooth-data-tools==1.29.24
-dbus-fast==5.0.22
-habluetooth==7.1.2
+dbus-fast==5.2.0
+habluetooth==7.2.1
 aiousbwatcher==1.1.2
-serialx==1.11.0
+serialx==1.15.1

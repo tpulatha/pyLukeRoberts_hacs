@@ -22,7 +22,7 @@
     "pylukeroberts"
   ],
   "requirements": [
-    "pylukeroberts==0.8.0"
+    "pylukeroberts==0.9.0"
   ],
   "version": "0.1.0"
 }

@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from pylukeroberts import LampState, Scene
 from pylukeroberts.const import SERVICE_UUID
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.luke_roberts.const import DOMAIN
 
@@ -98,12 +98,6 @@ class FakeLamp:
 
     async def _switch_off(self) -> None:
         self.current_scene_id = 0
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Enable loading custom_components in every test."""
-    return
 
 
 @pytest.fixture(autouse=True)
