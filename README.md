@@ -2,47 +2,92 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/tpulatha/pyLukeRoberts_hacs)](https://github.com/tpulatha/pyLukeRoberts_hacs/releases)
 [![Validate](https://github.com/tpulatha/pyLukeRoberts_hacs/actions/workflows/validate.yml/badge.svg)](https://github.com/tpulatha/pyLukeRoberts_hacs/actions/workflows/validate.yml)
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 
-A Home Assistant custom integration for [Luke Roberts](https://www.luke-roberts.com/) smart lamps (Luvo / Model F), controlled locally over Bluetooth Low Energy via [pyLukeRoberts](https://github.com/tpulatha/pyLukeRoberts).
+A Home Assistant custom integration for the smart pendant lamp by [Luke Roberts](https://www.luke-roberts.com/) (Luvo / Model F). The lamp has an indirect uplight in white or color, a direct downlight in warm to neutral white, and stores its own scenes. The integration controls it locally over Bluetooth Low Energy, without a cloud, via the [pyLukeRoberts](https://github.com/tpulatha/pyLukeRoberts) library.
 
-## Features
+Requires Home Assistant 2026.12 or newer.
 
-- **Automatic discovery** — lamps in Bluetooth range are discovered and offered for setup automatically. Works with local Bluetooth adapters and [ESPHome Bluetooth proxies](https://esphome.io/components/bluetooth_proxy.html).
-- **A main light entity per lamp** with:
-  - On/off
-  - Brightness (dims the whole scene)
-  - Color temperature (2700–4000 K, drives the downlight)
-  - Color (hue/saturation, drives the uplight)
-  - The lamp's built-in scenes as light *effects*
-- **A "Scene" select entity** listing all scenes of the lamp, including *Off*
-- **Separate "Uplight" and "Downlight" entities** on the same device, each with
-  its own independent brightness — the uplight with HS color, the downlight
-  with color temperature. These use the lamp's *Immediate Light* command, so
-  changes are transient: the lamp reverts them when the scene changes or power
-  cycles, and their state in Home Assistant is assumed (the lamp cannot report
-  it back).
+## Use cases
 
+- Switch on the right scene for the time of day, for example a warm one after sunset.
+- Dim the lamp when a movie starts, and bring the scene back afterwards.
+- Use the uplight as a colored signal, for example when the washing machine is done, while the downlight stays white.
+- Step through the scenes with any wall button that Home Assistant knows.
+
+## Supported devices
+
+| Lamp | Status |
+|---|---|
+| Luvo / Model F, model number LRF01D, software 1.3.1 | Tested |
+| Other Luvo / Model F lamps | Expected to work, because they use the same Bluetooth protocol, but not tested |
+
+Other Luke Roberts products are not supported. The model number and the software version are shown on the device page in Home Assistant.
+
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS (recommended)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=tpulatha&repository=pyLukeRoberts_hacs&category=integration)
 
-1. In HACS, open **⋮ → Custom repositories**.
-2. Add `https://github.com/tpulatha/pyLukeRoberts_hacs` as an **Integration**.
-3. Install **Luke Roberts** and restart Home Assistant.
+1. Select the button above. It opens this repository in the Marketplace of your Home Assistant.
+2. The repository is not part of the Marketplace catalog. Confirm that you want to add it as a custom repository. The Marketplace needs a GitHub connection for that.
+3. Install **Luke Roberts**.
 
-### Manual
+The HACS custom integration no longer runs on Home Assistant 2026.11 and later. The Marketplace replaces it and takes over what you installed with HACS, including this integration.
 
-Copy `custom_components/luke_roberts` into your Home Assistant `config/custom_components/` directory and restart.
+To install without the Marketplace, copy `custom_components/luke_roberts` into the `custom_components` directory of your Home Assistant configuration and restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 
-If a lamp is in range it is discovered automatically — accept the discovery notification in **Settings → Devices & Services**. Otherwise add the integration manually via **Add Integration → Luke Roberts** and pick the lamp from the list.
+Before you start:
 
-## Example automation
+1. Home Assistant needs a Bluetooth adapter or an [ESPHome Bluetooth proxy](https://esphome.io/components/bluetooth_proxy.html) in range of the lamp. The proxy must allow active connections.
+2. Remove the Bluetooth security code in the Luke Roberts app, if you have set one.
+3. Close the Luke Roberts app on all phones and tablets, because the lamp accepts only one connection at a time.
+
+A lamp in range is discovered automatically: go to **Settings > Devices & services** and confirm the discovered lamp. You can also start the setup yourself:
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=luke_roberts)
+
+The setup asks for one thing:
+
+- **Lamp**: the lamp to add, from the list of lamps in range that are not set up yet. The last four characters of the name are the end of the Bluetooth address, so that you can tell two lamps apart.
+
+There are no options to configure afterwards.
+
+## Entities
+
+Each lamp is one device with these entities:
+
+| Entity | What it controls | Where its state comes from |
+|---|---|---|
+| Light with the name of the lamp | On and off, brightness of the whole lamp, color temperature (2700 to 4000 K), scenes as effects | Read from the lamp |
+| Light **Uplight** | On and off, brightness, color or color temperature (2700 to 4000 K) | Last command |
+| Light **Downlight** | On and off, brightness, color temperature (2700 to 4000 K) | Last command |
+| Select **Scene** | All scenes of the lamp, including *Off* | Read from the lamp |
+| Buttons **Next scene** and **Previous scene** | Step through the scenes in the order of the app, stopping at both ends | |
+
+Good to know:
+
+- Switching the lamp on selects its default scene. Setting only a brightness while the lamp is off brings up the default scene, dimmed.
+- Brightness, color and color temperature are temporary changes of the active scene. The lamp drops them when a scene is selected, also when it is the active one, and when it loses power. This is a good way to undo all changes.
+- The color temperature of the main light changes the downlight and a white uplight. A colored uplight keeps its color.
+- The main light also shows on when only the uplight or the downlight is lit.
+- Two scenes with the same name get their number appended, for example `Reading (7)`.
+
+## Data updates
+
+The integration polls the lamp every 60 seconds and reads the scene, the on/off state, the brightness and the color temperature. Changes made in the app or by a light switch show up after the next poll. After a command, Home Assistant reads the state back at once.
+
+The list of scenes is read again every 30 minutes, and at once when the lamp reports a scene that is not in the list.
+
+The connection is released right after each poll and a few seconds after a command, so that the Luke Roberts app can still reach the lamp.
+
+## Example automations
+
+Reading light in the evening: a scene, with a dimmed and warm downlight.
 
 ```yaml
-# Warm, dim reading light in the evening
 automation:
   - alias: "Evening reading light"
     triggers:
@@ -53,7 +98,7 @@ automation:
         target:
           entity_id: light.luvo
         data:
-          effect: "Reading"        # one of the lamp's scenes
+          effect: "Reading" # one of the lamp's scenes
       - action: light.turn_on
         target:
           entity_id: light.luvo_downlight
@@ -62,43 +107,72 @@ automation:
           brightness_pct: 40
 ```
 
+Green uplight when the washing machine is done.
+
+```yaml
+automation:
+  - alias: "Washing machine done"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.washing_machine
+        from: "on"
+        to: "off"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.luvo_uplight
+        data:
+          hs_color: [120, 100]
+          brightness_pct: 100
+```
+
+## Known limitations
+
+- **One connection at a time.** While the Luke Roberts app is connected, Home Assistant cannot reach the lamp, and the other way round.
+- **No security code.** The integration cannot send the Bluetooth security code, so a lamp that has one rejects all commands.
+- **Uplight and downlight cannot be read.** Their state is what Home Assistant last sent. It is unknown while the scene defines them, and changes made in the app are not visible.
+- **No transitions and no flash.** The lamp has no fade command for its API, and a timed change would discard the brightness and colors that were set before.
+- **100 % is sent as 99 %.** Going from a dimmed lamp to 100 % can switch the downlight off, which is a fault of the lamp. Home Assistant shows full brightness for both.
+- **No cloud fallback.** The lamp must be in range of a Bluetooth adapter or proxy.
+- **Scenes cannot be edited.** Use the Luke Roberts app for that.
+
 ## Troubleshooting
 
-- **Lamp is not discovered / commands fail:** the lamp accepts one BLE
-  connection at a time. Close the Luke Roberts phone app (or move it to the
-  background) — it holds connections to all lamps in range while open.
-- **Commands rejected:** if a Bluetooth *security code* is set in the Luke
-  Roberts app, the lamp rejects all API commands. Setup detects this and
-  shows an error; if the code is set later, a repair issue appears under
-  **Settings → Repairs**. Remove the code to use this integration.
-- **New scenes missing:** the scene list is re-read every 30 minutes; reload
-  the integration to pick up changes immediately.
-- **Uplight/Downlight show wrong state:** their changes are transient by
-  design; the lamp reverts them on scene change or power-cycle without any way
-  to report that back. The main light entity always reflects the polled scene
-  state.
+### The lamp is not discovered, or it is unavailable
+
+Close the Luke Roberts app on all phones and tablets, or move it to the background. It holds connections to all lamps in range while it is open. If that does not help, check that the lamp has power and is in range of a Bluetooth adapter or proxy. The error message of the integration contains the reason that Home Assistant knows.
+
+### The lamp rejects all commands
+
+A Bluetooth security code is set in the Luke Roberts app. The setup shows an error in this case. If the code is set later, an issue appears under **Settings > System > Repairs**. Remove the code in the app, close the app, and reload the integration.
+
+### A new scene is missing
+
+The scene list is read every 30 minutes. Reload the integration, or select the new scene once in the app and close it, to see the scene sooner.
+
+### Uplight or downlight show an unknown state
+
+This is intended. After a scene change the scene defines both parts, and the lamp cannot report what they do.
 
 ### Debug logging
 
-Enable via **Settings → Devices & Services → Luke Roberts → ⋮ → Enable debug
-logging**. Reproduce the issue, then disable debug logging — Home Assistant
-downloads a log filtered to this integration, including the BLE commands sent
-by the `pylukeroberts` library. Attach that file to a
-[GitHub issue](https://github.com/tpulatha/pyLukeRoberts_hacs/issues).
+Go to **Settings > Devices & services > Luke Roberts**, open the menu and select **Enable debug logging**. Reproduce the problem, then disable debug logging. Home Assistant downloads a log that includes the Bluetooth commands sent by the `pylukeroberts` library. Attach it to a [GitHub issue](https://github.com/tpulatha/pyLukeRoberts_hacs/issues), together with the diagnostics from the same menu. The diagnostics do not contain the Bluetooth address or the serial number of the lamp; the log contains the address.
 
-## Notes
+## Removal
 
-- On/off is scene-based: turning the lamp on selects the lamp's default scene, turning it off selects the "Off" scene.
-- Brightness and color changes modify the currently active scene and are not persisted by the lamp across power cycles (this mirrors the lamp's BLE API).
-- The lamp does not report brightness/color back, so those attributes are optimistic and are cleared when the scene changes; the active scene and on/off state are polled from the lamp every 60 s. The connection is released right after each poll so the Luke Roberts app can still reach the lamp.
-- Requires Home Assistant 2026.12 or newer.
+1. Go to **Settings > Devices & services > Luke Roberts**.
+2. Open the menu of the lamp and select **Delete**. Repeat this for every lamp.
+3. Remove **Luke Roberts** in **Settings > Marketplace**, or delete the folder `custom_components/luke_roberts` if you copied it by hand. Then restart Home Assistant.
+
+Nothing remains on the lamp. It keeps its scenes, and the app works as before.
 
 ## Development
 
 ```bash
-python3.14 -m venv venv && . venv/bin/activate
-pip install -r requirements_test.txt
-pytest
+python3.14 -m venv .venv-test
+.venv-test/bin/pip install -r requirements_test.txt
+.venv-test/bin/pytest -q
+.venv-test/bin/mypy
 ```
 
 Architecture, conventions and the coupling to the `pylukeroberts` library are described in [AGENTS.md](AGENTS.md), written for AI coding agents and useful for human contributors too.
