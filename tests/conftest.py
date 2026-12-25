@@ -12,7 +12,7 @@ from freezegun.api import FrozenDateTimeFactory
 from habluetooth import BluetoothServiceInfoBleak
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
-from pylukeroberts import Downlight, LampState, Scene, Uplight
+from pylukeroberts import Downlight, LampInfo, LampState, Scene, Uplight
 from pylukeroberts.const import SCENE_DEFAULT, SERVICE_UUID
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -64,6 +64,16 @@ SCENE_LIGHT = {0: (0, 2700), 1: (60, 3000), 2: (30, 2800)}
 DEFAULT_SCENE = 1
 
 
+DEVICE_INFO = LampInfo(
+    manufacturer="Luke Roberts",
+    model="LRF01D",
+    serial_number="SN-12345",
+    hardware_version="6",
+    firmware_version="0300",
+    software_version="1.3.1",
+)
+
+
 class FakeLamp:
     """Stand-in for pylukeroberts.LuvoLamp.
 
@@ -75,6 +85,7 @@ class FakeLamp:
         self.address = ADDRESS
         self.name = "Luvo"
         self.is_connected = False
+        self.device_info: LampInfo | None = None
         self.scenes = list(SCENES)
         self._enter_scene(1)
         self.state = LampState(
@@ -83,6 +94,7 @@ class FakeLamp:
         self.ping = AsyncMock(return_value=2)
         self.stop = AsyncMock()
         self.update_scenes = AsyncMock(side_effect=self._update_scenes)
+        self.read_device_info = AsyncMock(side_effect=self._read_device_info)
         self.update = AsyncMock(side_effect=self._update)
         self.activate = AsyncMock(side_effect=self._activate)
         self.select_scene = AsyncMock(side_effect=self._activate)
@@ -111,6 +123,10 @@ class FakeLamp:
             kelvin=self.kelvin,
         )
         return self.state
+
+    async def _read_device_info(self) -> LampInfo:
+        self.device_info = DEVICE_INFO
+        return self.device_info
 
     async def _update_scenes(self) -> None:
         self.state = replace(self.state, scenes=tuple(self.scenes))

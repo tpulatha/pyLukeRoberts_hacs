@@ -150,7 +150,7 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LukeRobertsData]):
         self._security_code_issue_id = f"security_code_{entry.entry_id}"
 
     async def _async_setup(self) -> None:
-        """Read the scene list once before the first poll."""
+        """Read what rarely changes once before the first poll."""
         try:
             await self.lamp.update_scenes()
         except LukeRobertsForbiddenError as err:
@@ -162,6 +162,11 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LukeRobertsData]):
         except LukeRobertsError as err:
             raise _update_failed(err) from err
         self._scenes_read_at = time.monotonic()
+        try:
+            await self.lamp.read_device_info()
+        except LukeRobertsError as err:
+            # Only shown on the device page, the lamp works without it.
+            _LOGGER.debug("Reading the device information failed: %s", err)
 
     async def _async_update_data(self) -> LukeRobertsData:
         try:

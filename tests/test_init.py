@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from pylukeroberts import (
     LukeRobertsBadCommandError,
     LukeRobertsConnectionError,
@@ -71,6 +71,49 @@ async def test_setup_connection_error_retries(
     lamp.update_scenes.side_effect = LukeRobertsConnectionError("timeout")
     await hass.config_entries.async_setup(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
+
+
+def lamp_device(hass: HomeAssistant, entry) -> dr.DeviceEntry:
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, dr.format_mac(ADDRESS)), entry.entry_id
+    )
+    assert device is not None
+    return device
+
+
+async def test_device_info(hass: HomeAssistant, setup_integration, lamp) -> None:
+    lamp.read_device_info.assert_awaited_once()
+    device = lamp_device(hass, setup_integration)
+    assert device.manufacturer == "Luke Roberts"
+    assert device.model == "Luvo"
+    assert device.model_id == "LRF01D"
+    assert device.sw_version == "1.3.1"
+    assert device.hw_version == "6"
+    assert device.serial_number == "SN-12345"
+
+
+async def test_device_info_failure_does_not_stop_setup(
+    hass: HomeAssistant, config_entry, lamp, caplog: pytest.LogCaptureFixture
+) -> None:
+    lamp.read_device_info.side_effect = LukeRobertsConnectionError("gone")
+    caplog.set_level(logging.DEBUG)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert hass.states.get("light.luvo").state == STATE_ON
+    assert lamp_device(hass, config_entry).sw_version is None
+    assert log_levels(caplog) == []
+    assert "Reading the device information failed: gone" in caplog.text
+
+
+async def test_device_info_failure_keeps_known_values(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    lamp.device_info = None
+    lamp.read_device_info.side_effect = LukeRobertsConnectionError("gone")
+    await hass.config_entries.async_reload(setup_integration.entry_id)
+    await hass.async_block_till_done()
+    assert lamp_device(hass, setup_integration).sw_version == "1.3.1"
 
 
 async def test_setup_security_code_is_permanent(

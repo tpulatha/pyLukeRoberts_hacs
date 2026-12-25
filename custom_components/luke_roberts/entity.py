@@ -6,7 +6,9 @@ from homeassistant.components import bluetooth
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.typing import Undefined
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from pylukeroberts import LampInfo
 
 from .const import DOMAIN
 from .coordinator import LukeRobertsCoordinator
@@ -33,6 +35,7 @@ class LukeRobertsEntity(CoordinatorEntity[LukeRobertsCoordinator]):
         super().__init__(coordinator)
         lamp = coordinator.lamp
         mac = dr.format_mac(lamp.address)
+        info = lamp.device_info or LampInfo()
         self._attr_unique_id = mac if key is None else f"{mac}-{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, mac)},
@@ -40,6 +43,12 @@ class LukeRobertsEntity(CoordinatorEntity[LukeRobertsCoordinator]):
             name=lamp.name,
             manufacturer="Luke Roberts",
             model="Luvo",
+            # Undefined keeps what an earlier setup stored in the registry.
+            model_id=info.model or Undefined,
+            serial_number=info.serial_number or Undefined,
+            hw_version=info.hardware_version or Undefined,
+            # The number the vendor uses; firmware_version is only "0300".
+            sw_version=info.software_version or Undefined,
         )
 
     @property
