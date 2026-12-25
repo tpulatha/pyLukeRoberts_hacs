@@ -255,6 +255,73 @@ async def test_uplight_uses_raw_brightness(
     assert hass.states.get(UP).state == STATE_OFF
 
 
+@pytest.mark.parametrize(
+    ("data", "kelvin"),
+    [
+        ({}, 3000),
+        ({ATTR_COLOR_TEMP_KELVIN: 3500}, 3500),
+        ({ATTR_COLOR_TEMP_KELVIN: 6500}, 4000),
+        ({ATTR_HS_COLOR: (200, 0)}, 3000),
+        ({ATTR_HS_COLOR: (200, 0.1)}, 3000),  # rounds to 0 on the wire
+    ],
+)
+async def test_white_uplight(
+    hass: HomeAssistant, setup_integration, lamp, data, kelvin
+) -> None:
+    await turn_on(hass, UP, **data)
+    lamp.set_immediate_light.assert_awaited_once_with(
+        uplight=Uplight.white(kelvin=kelvin, brightness=255)
+    )
+    attributes = hass.states.get(UP).attributes
+    assert attributes[ATTR_COLOR_MODE] == ColorMode.COLOR_TEMP
+    assert attributes[ATTR_COLOR_TEMP_KELVIN] == kelvin
+
+
+async def test_uplight_switches_between_color_and_white(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    await turn_on(hass, UP, **{ATTR_HS_COLOR: (240, 100), ATTR_BRIGHTNESS: 80})
+    attributes = hass.states.get(UP).attributes
+    assert attributes[ATTR_COLOR_MODE] == ColorMode.HS
+    assert attributes[ATTR_HS_COLOR] == (240, 100)
+
+    await turn_on(hass, UP, **{ATTR_COLOR_TEMP_KELVIN: 2900})
+    lamp.set_immediate_light.assert_awaited_with(
+        uplight=Uplight.white(kelvin=2900, brightness=80)
+    )
+    await turn_on(hass, UP, **{ATTR_HS_COLOR: (240, 0)})
+    lamp.set_immediate_light.assert_awaited_with(
+        uplight=Uplight.white(kelvin=2900, brightness=80)
+    )
+
+
+async def test_part_resends_its_last_values(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    await turn_on(hass, UP, **{ATTR_HS_COLOR: (240, 100), ATTR_BRIGHTNESS: 80})
+    await turn_off(hass, UP)
+    await turn_on(hass, UP)
+    lamp.set_immediate_light.assert_awaited_with(
+        uplight=Uplight(hue=240, saturation=255, brightness=80)
+    )
+    await turn_on(hass, DOWN, **{ATTR_COLOR_TEMP_KELVIN: 3300, ATTR_BRIGHTNESS: 40})
+    await turn_off(hass, DOWN)
+    await turn_on(hass, DOWN)
+    lamp.set_immediate_light.assert_awaited_with(
+        downlight=Downlight(kelvin=3300, brightness=40)
+    )
+
+
+async def test_turning_off_an_unknown_part(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    await turn_off(hass, UP)
+    lamp.set_immediate_light.assert_awaited_once_with(
+        uplight=Uplight.white(kelvin=3000, brightness=0)
+    )
+    assert hass.states.get(UP).state == STATE_OFF
+
+
 async def test_downlight(hass: HomeAssistant, setup_integration, lamp) -> None:
     await turn_on(hass, DOWN, **{ATTR_COLOR_TEMP_KELVIN: 2800, ATTR_BRIGHTNESS: 10})
     lamp.set_immediate_light.assert_awaited_with(

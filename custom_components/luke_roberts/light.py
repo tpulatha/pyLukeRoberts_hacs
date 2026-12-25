@@ -17,11 +17,19 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from pylukeroberts.const import MAX_KELVIN, MIN_KELVIN, SCENE_OFF
 
 from .const import DOMAIN
-from .coordinator import LukeRobertsConfigEntry, LukeRobertsCoordinator, PartState
+from .coordinator import (
+    LukeRobertsConfigEntry,
+    LukeRobertsCoordinator,
+    PartState,
+    saturation_to_byte,
+)
 from .entity import LukeRobertsEntity
 
 # One BLE lamp, one conversation at a time.
 PARALLEL_UPDATES = 1
+
+# For a part whose values are unknown, because the active scene defines them.
+DEFAULT_PART = PartState(is_on=False, brightness=255, kelvin=3000)
 
 
 async def async_setup_entry(
@@ -141,7 +149,8 @@ class LukeRobertsPartLight(LukeRobertsEntity, LightEntity):
     """
 
     _attr_assumed_state = True
-    _default: PartState
+    _attr_min_color_temp_kelvin = MIN_KELVIN
+    _attr_max_color_temp_kelvin = MAX_KELVIN
 
     def __init__(self, coordinator: LukeRobertsCoordinator, key: str) -> None:
         super().__init__(coordinator, key)
@@ -174,29 +183,37 @@ class LukeRobertsPartLight(LukeRobertsEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the part on; what is not requested keeps its last value."""
-        part = replace(self._part or self._default, is_on=True)
+        part = replace(self._part or DEFAULT_PART, is_on=True)
         if (brightness := kwargs.get(LightServiceArgument.BRIGHTNESS)) is not None:
             part = replace(part, brightness=brightness)
         if (kelvin := kwargs.get(LightServiceArgument.COLOR_TEMP_KELVIN)) is not None:
             part = replace(part, kelvin=clamp_kelvin(kelvin), hs_color=None)
         if (hs_color := kwargs.get(LightServiceArgument.HS_COLOR)) is not None:
-            part = replace(part, kelvin=None, hs_color=hs_color)
+            if saturation_to_byte(hs_color[1]) == 0:
+                # The lamp has no color without saturation: this is white.
+                part = replace(
+                    part, kelvin=part.kelvin or DEFAULT_PART.kelvin, hs_color=None
+                )
+            else:
+                part = replace(part, kelvin=None, hs_color=hs_color)
         await self._async_set_part(part)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the part off, keeping its values for the next turn-on."""
-        await self._async_set_part(replace(self._part or self._default, is_on=False))
+        await self._async_set_part(replace(self._part or DEFAULT_PART, is_on=False))
 
 
 class LukeRobertsUplight(LukeRobertsPartLight):
-    """The indirect uplight, with its own brightness and HS color."""
+    """The indirect uplight: brightness, and a color or a color temperature."""
 
-    _attr_supported_color_modes = {ColorMode.HS}
-    _attr_color_mode = ColorMode.HS
-    _default = PartState(is_on=False, brightness=255, hs_color=(30.0, 100.0))
+    _attr_supported_color_modes = {ColorMode.HS, ColorMode.COLOR_TEMP}
 
     def __init__(self, coordinator: LukeRobertsCoordinator) -> None:
         super().__init__(coordinator, "uplight")
+
+    @property
+    def color_mode(self) -> ColorMode:
+        return ColorMode.COLOR_TEMP if self.hs_color is None else ColorMode.HS
 
     @property
     def _part(self) -> PartState | None:
@@ -211,9 +228,6 @@ class LukeRobertsDownlight(LukeRobertsPartLight):
 
     _attr_supported_color_modes = {ColorMode.COLOR_TEMP}
     _attr_color_mode = ColorMode.COLOR_TEMP
-    _attr_min_color_temp_kelvin = MIN_KELVIN
-    _attr_max_color_temp_kelvin = MAX_KELVIN
-    _default = PartState(is_on=False, brightness=255, kelvin=3000)
 
     def __init__(self, coordinator: LukeRobertsCoordinator) -> None:
         super().__init__(coordinator, "downlight")
