@@ -27,6 +27,7 @@ from pylukeroberts import (
     LukeRobertsForbiddenError,
     Uplight,
 )
+from pylukeroberts.const import SCENE_DEFAULT
 import pytest
 
 MAIN = "light.luvo"
@@ -63,7 +64,7 @@ async def test_turn_off_and_on(hass: HomeAssistant, setup_integration, lamp) -> 
     assert hass.states.get(MAIN).state == STATE_OFF
 
     await turn_on(hass, MAIN)
-    lamp.switch_on.assert_awaited_once()
+    lamp.activate.assert_awaited_once_with(SCENE_DEFAULT, brightness=None, kelvin=None)
     state = hass.states.get(MAIN)
     assert state.state == STATE_ON
     assert state.attributes[ATTR_EFFECT] == "Lesen"  # pushed immediately
@@ -73,7 +74,7 @@ async def test_effect_selects_scene(
     hass: HomeAssistant, setup_integration, lamp
 ) -> None:
     await turn_on(hass, MAIN, **{ATTR_EFFECT: "Entspannen"})
-    lamp.select_scene.assert_awaited_once_with(2)
+    lamp.activate.assert_awaited_once_with(2, brightness=None, kelvin=None)
     assert hass.states.get(MAIN).attributes[ATTR_EFFECT] == "Entspannen"
     assert hass.states.get(SCENE).state == "Entspannen"
 
@@ -83,7 +84,7 @@ async def test_unknown_effect_raises(
 ) -> None:
     with pytest.raises(ServiceValidationError):
         await turn_on(hass, MAIN, **{ATTR_EFFECT: "Disco"})
-    lamp.select_scene.assert_not_awaited()
+    lamp.activate.assert_not_awaited()
 
 
 @pytest.mark.parametrize(("brightness", "percent"), [(1, 1), (128, 51), (255, 100)])
@@ -91,8 +92,7 @@ async def test_brightness_never_rounds_to_zero(
     hass: HomeAssistant, setup_integration, lamp, brightness, percent
 ) -> None:
     await turn_on(hass, MAIN, **{ATTR_BRIGHTNESS: brightness})
-    lamp.set_brightness.assert_awaited_once_with(percent)
-    assert hass.states.get(MAIN).attributes[ATTR_BRIGHTNESS] == brightness
+    lamp.activate.assert_awaited_once_with(None, brightness=percent, kelvin=None)
 
 
 async def test_hs_color_drives_uplight_and_brightness_dims_scene(
@@ -102,16 +102,16 @@ async def test_hs_color_drives_uplight_and_brightness_dims_scene(
     lamp.set_immediate_light.assert_awaited_once_with(
         uplight=Uplight(hue=120, saturation=128, brightness=255)
     )
-    lamp.set_brightness.assert_awaited_once_with(51)
+    lamp.activate.assert_awaited_once_with(None, brightness=51, kelvin=None)
 
 
 async def test_color_temp(hass: HomeAssistant, setup_integration, lamp) -> None:
     await turn_on(hass, MAIN, **{ATTR_COLOR_TEMP_KELVIN: 3500})
-    lamp.set_color_temperature.assert_awaited_once_with(3500)
+    lamp.activate.assert_awaited_once_with(None, brightness=None, kelvin=3500)
     assert hass.states.get(MAIN).attributes[ATTR_COLOR_TEMP_KELVIN] == 3500
 
 
-async def test_scene_change_clears_optimistic_state(
+async def test_scene_change_reverts_changes(
     hass: HomeAssistant, setup_integration, lamp
 ) -> None:
     await turn_on(hass, MAIN, **{ATTR_COLOR_TEMP_KELVIN: 3500})
@@ -119,7 +119,7 @@ async def test_scene_change_clears_optimistic_state(
     assert hass.states.get(DOWN).state == STATE_ON
 
     await turn_on(hass, MAIN, **{ATTR_EFFECT: "Entspannen"})
-    assert hass.states.get(MAIN).attributes.get(ATTR_COLOR_TEMP_KELVIN) is None
+    assert hass.states.get(MAIN).attributes[ATTR_COLOR_TEMP_KELVIN] == 2800
     assert hass.states.get(DOWN).state == STATE_UNKNOWN
 
     await turn_off(hass, MAIN)

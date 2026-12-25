@@ -17,7 +17,6 @@ from pylukeroberts import (
     LukeRobertsForbiddenError,
 )
 import pytest
-from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
@@ -25,19 +24,11 @@ from pytest_homeassistant.components.diagnostics import (
 from custom_components.luke_roberts.const import (
     DOMAIN,
     SCENE_REFRESH_INTERVAL,
-    UPDATE_INTERVAL,
 )
 
-from .conftest import ADDRESS
+from .conftest import ADDRESS, poll
 
 LOGGER_NAME = "custom_components.luke_roberts.coordinator"
-
-
-async def poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
-    """Advance time to the next poll and wait for it."""
-    freezer.tick(UPDATE_INTERVAL)
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
 
 
 def log_levels(caplog: pytest.LogCaptureFixture) -> list[int]:

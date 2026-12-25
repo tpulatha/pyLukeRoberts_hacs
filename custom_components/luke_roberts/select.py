@@ -33,18 +33,16 @@ class LukeRobertsSceneSelect(LukeRobertsEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return [scene.name for scene in self.coordinator.data.scenes]
+        return [scene.name for scene in self.coordinator.data.lamp.scenes]
 
     @property
     def current_option(self) -> str | None:
-        return self.coordinator.data.current_scene_name
+        return self.coordinator.data.lamp.current_scene_name
 
     async def async_select_option(self, option: str) -> None:
-        for scene in self.coordinator.data.scenes:
+        for scene in self.coordinator.data.lamp.scenes:
             if scene.name == option:
-                await self._async_lamp_call(
-                    self.coordinator.lamp.select_scene(scene.id)
-                )
+                await self.coordinator.async_select_scene(scene.id)
                 return
         raise ServiceValidationError(
             translation_domain=DOMAIN,

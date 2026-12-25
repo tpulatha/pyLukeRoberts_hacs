@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
+from freezegun.api import FrozenDateTimeFactory
 from habluetooth import BluetoothServiceInfoBleak
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
-from pylukeroberts import LampState, Scene
-from pylukeroberts.const import SERVICE_UUID
+from pylukeroberts import Downlight, LampState, Scene, Uplight
+from pylukeroberts.const import SCENE_DEFAULT, SERVICE_UUID
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.luke_roberts.const import DOMAIN
+from custom_components.luke_roberts.const import DOMAIN, UPDATE_INTERVAL
 
 ADDRESS = "AA:BB:CC:DD:EE:FF"
 
@@ -50,54 +52,105 @@ def make_service_info(
     )
 
 
+async def poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Advance time to the next poll and wait for it."""
+    freezer.tick(UPDATE_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+# Scene id: brightness in percent, color temperature
+SCENE_LIGHT = {0: (0, 2700), 1: (60, 3000), 2: (30, 2800)}
+DEFAULT_SCENE = 1
+
+
 class FakeLamp:
-    """Stand-in for pylukeroberts.LuvoLamp with real state handling."""
+    """Stand-in for pylukeroberts.LuvoLamp.
+
+    The attributes are the real lamp, so a test changes them to act as the phone
+    app. ``state`` is what the library knows: it changes only when it reads.
+    """
 
     def __init__(self, *args, **kwargs) -> None:
         self.address = ADDRESS
         self.name = "Luvo"
         self.is_connected = False
-        self.current_scene_id = 1
         self.scenes = list(SCENES)
+        self._enter_scene(1)
+        self.state = LampState(
+            is_on=False, current_scene_id=0, current_scene_name=None, scenes=()
+        )
         self.ping = AsyncMock(return_value=2)
         self.stop = AsyncMock()
-        self.update_scenes = AsyncMock()
+        self.update_scenes = AsyncMock(side_effect=self._update_scenes)
         self.update = AsyncMock(side_effect=self._update)
-        self.select_scene = AsyncMock(side_effect=self._select_scene)
-        self.switch_on = AsyncMock(side_effect=self._switch_on)
+        self.activate = AsyncMock(side_effect=self._activate)
+        self.select_scene = AsyncMock(side_effect=self._activate)
         self.switch_off = AsyncMock(side_effect=self._switch_off)
-        self.set_brightness = AsyncMock()
-        self.set_color_temperature = AsyncMock()
-        self.set_immediate_light = AsyncMock()
+        self.set_immediate_light = AsyncMock(side_effect=self._set_immediate_light)
         self.set_ble_device_and_advertisement_data = MagicMock()
 
-    @property
-    def is_on(self) -> bool:
-        return self.current_scene_id != 0
+    def _enter_scene(self, scene_id: int) -> None:
+        if scene_id == SCENE_DEFAULT:
+            scene_id = DEFAULT_SCENE
+        self.current_scene_id = scene_id
+        self.is_on = scene_id != 0
+        self.brightness, self.kelvin = SCENE_LIGHT.get(scene_id, (50, 3000))
 
-    @property
-    def state(self) -> LampState:
-        name = next(
-            (s.name for s in self.scenes if s.id == self.current_scene_id), None
-        )
-        return LampState(
+    def _read(self) -> LampState:
+        scenes = self.state.scenes
+        self.state = LampState(
             is_on=self.is_on,
             current_scene_id=self.current_scene_id,
-            current_scene_name=name,
-            scenes=tuple(self.scenes),
+            current_scene_name=next(
+                (s.name for s in scenes if s.id == self.current_scene_id), None
+            ),
+            scenes=scenes,
+            brightness=self.brightness,
+            kelvin=self.kelvin,
         )
-
-    async def _update(self, **kwargs) -> LampState:
         return self.state
 
-    async def _select_scene(self, scene_id: int) -> None:
-        self.current_scene_id = scene_id
+    async def _update_scenes(self) -> None:
+        self.state = replace(self.state, scenes=tuple(self.scenes))
 
-    async def _switch_on(self) -> None:
-        self.current_scene_id = 1  # the lamp's default scene
+    async def _update(
+        self, *, refresh_scenes: bool = False, disconnect_after: bool = False
+    ) -> LampState:
+        if refresh_scenes or not self.state.scenes:
+            await self._update_scenes()
+        return self._read()
+
+    async def _activate(
+        self,
+        scene_id: int | None = None,
+        *,
+        brightness: int | None = None,
+        kelvin: int | None = None,
+    ) -> LampState:
+        assert (scene_id, brightness, kelvin) != (None, None, None)
+        if scene_id is not None:
+            self._enter_scene(scene_id)
+        elif not self.is_on:
+            self._enter_scene(DEFAULT_SCENE)
+        if brightness is not None:
+            self.brightness = min(brightness, 99)
+        if kelvin is not None:
+            self.kelvin = kelvin
+        return self._read()
 
     async def _switch_off(self) -> None:
-        self.current_scene_id = 0
+        await self._activate(0)
+
+    async def _set_immediate_light(
+        self, uplight: Uplight | None = None, downlight: Downlight | None = None
+    ) -> None:
+        if not self.is_on:
+            self.is_on = True
+            self.brightness = 49
+        if downlight is not None:
+            self.kelvin = downlight.kelvin
+        self._read()
 
 
 @pytest.fixture(autouse=True)

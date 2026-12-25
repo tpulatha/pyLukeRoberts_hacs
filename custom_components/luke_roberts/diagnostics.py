@@ -20,7 +20,7 @@ async def async_get_config_entry_diagnostics(
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data
     lamp = coordinator.lamp
-    state = coordinator.data
+    state = coordinator.data.lamp
     return {
         "entry": async_redact_data(
             {
