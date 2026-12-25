@@ -25,6 +25,7 @@ from custom_components.luke_roberts.const import (
     DOMAIN,
     SCENE_REFRESH_INTERVAL,
 )
+from custom_components.luke_roberts.diagnostics import _without_address
 
 from .conftest import ADDRESS, poll
 
@@ -248,3 +249,66 @@ async def test_diagnostics(hass: HomeAssistant, hass_client, setup_integration) 
     assert diag["lamp"]["current_scene_name"] == "Lesen"
     assert len(diag["lamp"]["scenes"]) == 3
     assert ADDRESS not in str(diag)
+    assert diag["device_info"]["model"] == "LRF01D"
+    assert diag["device_info"]["software_version"] == "1.3.1"
+    assert diag["device_info"]["serial_number"] == "**REDACTED**"
+    assert "SN-12345" not in str(diag)
+    assert diag["uplight"] is None
+    assert diag["downlight"] is None
+    assert diag["coordinator"]["last_exception"] is None
+
+
+async def test_diagnostics_contain_parts(
+    hass: HomeAssistant, hass_client, setup_integration, lamp
+) -> None:
+    lamp.device_info = None
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.luvo_uplight", "hs_color": [120, 50], "brightness": 80},
+        blocking=True,
+    )
+    diag = await get_diagnostics_for_config_entry(hass, hass_client, setup_integration)
+    assert diag["uplight"] == {
+        "is_on": True,
+        "brightness": 80,
+        "kelvin": None,
+        "hs_color": [120, 50],
+    }
+    assert diag["downlight"] is None
+    assert diag["device_info"] is None
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        ADDRESS,
+        ADDRESS.lower(),
+        ADDRESS.replace(":", "_"),
+        ADDRESS.replace(":", "-"),
+        ADDRESS.replace(":", "_").lower(),
+        ADDRESS.replace(":", ""),
+    ],
+)
+async def test_diagnostics_error_without_address(
+    hass: HomeAssistant,
+    hass_client,
+    setup_integration,
+    lamp,
+    freezer: FrozenDateTimeFactory,
+    address,
+) -> None:
+    lamp.update.side_effect = LukeRobertsConnectionError(f"dev_{address} is gone")
+    await poll(hass, freezer)
+    diag = await get_diagnostics_for_config_entry(hass, hass_client, setup_integration)
+    assert diag["coordinator"]["last_exception"] == {
+        "type": "UpdateFailedUnreachable",
+        "message": "Unable to read the lamp state: dev_**REDACTED** is gone",
+    }
+    assert address not in str(diag)
+
+
+def test_macos_address_is_removed() -> None:
+    """CoreBluetooth replaces the address with a UUID."""
+    uuid = "12345678-ABCD-EF01-2345-6789ABCDEF01"
+    assert _without_address(f"{uuid.lower()} gone", uuid) == "**REDACTED** gone"
