@@ -99,3 +99,5 @@ python3.14 -m venv venv && . venv/bin/activate
 pip install -r requirements_test.txt
 pytest
 ```
+
+Architecture, conventions and the coupling to the `pylukeroberts` library are described in [AGENTS.md](AGENTS.md), written for AI coding agents and useful for human contributors too.

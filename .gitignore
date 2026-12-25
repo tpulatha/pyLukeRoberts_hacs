@@ -3,6 +3,8 @@ __pycache__/
 
 # local test environment
 venv/
+.venv-test/
 config/
 .pytest_cache/
 .ruff_cache/
+.coverage
