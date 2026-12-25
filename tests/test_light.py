@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
+    ATTR_BRIGHTNESS_STEP_PCT,
+    ATTR_COLOR_MODE,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_EFFECT,
     ATTR_EFFECT_LIST,
     ATTR_HS_COLOR,
+    ATTR_SUPPORTED_COLOR_MODES,
     DOMAIN as LIGHT_DOMAIN,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
+    ColorMode,
 )
 from homeassistant.components.select import (
     ATTR_OPTION,
@@ -29,6 +33,11 @@ from pylukeroberts import (
 )
 from pylukeroberts.const import SCENE_DEFAULT
 import pytest
+
+from custom_components.luke_roberts.light import (
+    brightness_to_percent,
+    percent_to_brightness,
+)
 
 MAIN = "light.luvo"
 UP = "light.luvo_uplight"
@@ -87,7 +96,7 @@ async def test_unknown_effect_raises(
     lamp.activate.assert_not_awaited()
 
 
-@pytest.mark.parametrize(("brightness", "percent"), [(1, 1), (128, 51), (255, 100)])
+@pytest.mark.parametrize(("brightness", "percent"), [(1, 1), (128, 50), (255, 100)])
 async def test_brightness_never_rounds_to_zero(
     hass: HomeAssistant, setup_integration, lamp, brightness, percent
 ) -> None:
@@ -95,14 +104,118 @@ async def test_brightness_never_rounds_to_zero(
     lamp.activate.assert_awaited_once_with(None, brightness=percent, kelvin=None)
 
 
-async def test_hs_color_drives_uplight_and_brightness_dims_scene(
+async def test_main_light_has_no_color(hass: HomeAssistant, setup_integration) -> None:
+    attributes = hass.states.get(MAIN).attributes
+    assert attributes[ATTR_SUPPORTED_COLOR_MODES] == [ColorMode.COLOR_TEMP]
+    assert attributes[ATTR_COLOR_MODE] == ColorMode.COLOR_TEMP
+
+
+@pytest.mark.parametrize("percent", range(1, 101))
+def test_percentage_round_trip(percent: int) -> None:
+    brightness = percent_to_brightness(percent)
+    if percent >= 99:
+        assert brightness == 255
+    else:
+        assert brightness < 255
+        assert brightness_to_percent(brightness) == percent
+
+
+async def test_everything_in_one_call(
     hass: HomeAssistant, setup_integration, lamp
 ) -> None:
-    await turn_on(hass, MAIN, **{ATTR_HS_COLOR: (120, 50), ATTR_BRIGHTNESS: 128})
-    lamp.set_immediate_light.assert_awaited_once_with(
-        uplight=Uplight(hue=120, saturation=128, brightness=255)
+    await turn_on(
+        hass,
+        MAIN,
+        **{
+            ATTR_EFFECT: "Entspannen",
+            ATTR_BRIGHTNESS: 51,
+            ATTR_COLOR_TEMP_KELVIN: 6000,
+        },
     )
-    lamp.activate.assert_awaited_once_with(None, brightness=51, kelvin=None)
+    lamp.activate.assert_awaited_once_with(2, brightness=20, kelvin=4000)
+    attributes = hass.states.get(MAIN).attributes
+    assert attributes[ATTR_EFFECT] == "Entspannen"
+    assert attributes[ATTR_BRIGHTNESS] == 51
+    assert attributes[ATTR_COLOR_TEMP_KELVIN] == 4000
+
+
+@pytest.mark.parametrize(("step", "percent"), [(-10, 20), (10, 40)])
+async def test_brightness_step_after_scene_change(
+    hass: HomeAssistant, setup_integration, lamp, step, percent
+) -> None:
+    await turn_on(hass, MAIN, **{ATTR_EFFECT: "Entspannen"})  # 30 %
+    await turn_on(hass, MAIN, **{ATTR_BRIGHTNESS_STEP_PCT: step})
+    lamp.switch_off.assert_not_awaited()
+    lamp.activate.assert_awaited_with(None, brightness=percent, kelvin=None)
+
+
+async def test_brightness_step_without_reported_brightness(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    lamp.brightness = None
+    await setup_integration.runtime_data.async_refresh()
+    assert hass.states.get(MAIN).attributes[ATTR_BRIGHTNESS] == 255
+    await turn_on(hass, MAIN, **{ATTR_BRIGHTNESS_STEP_PCT: -10})
+    lamp.activate.assert_awaited_once_with(None, brightness=90, kelvin=None)
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({}, (SCENE_DEFAULT, None, None)),
+        ({ATTR_BRIGHTNESS: 51}, (None, 20, None)),
+        ({ATTR_COLOR_TEMP_KELVIN: 3500}, (SCENE_DEFAULT, None, 3500)),
+        (
+            {ATTR_BRIGHTNESS: 51, ATTR_COLOR_TEMP_KELVIN: 3500},
+            (SCENE_DEFAULT, 20, 3500),
+        ),
+    ],
+)
+async def test_turn_on_with_stale_on_state(
+    hass: HomeAssistant, setup_integration, lamp, data, expected
+) -> None:
+    lamp._enter_scene(0)  # switched off in the app since the last poll
+    assert hass.states.get(MAIN).state == STATE_ON
+    await turn_on(hass, MAIN, **data)
+    scene_id, brightness, kelvin = expected
+    lamp.activate.assert_awaited_once_with(
+        scene_id, brightness=brightness, kelvin=kelvin
+    )
+    assert hass.states.get(MAIN).state == STATE_ON
+    assert hass.states.get(MAIN).attributes[ATTR_EFFECT] == "Lesen"
+
+
+async def test_turn_on_while_on_changes_nothing(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    await turn_on(hass, MAIN)
+    lamp.activate.assert_not_awaited()
+
+
+async def test_failure_between_scene_and_brightness(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    async def fail_after_scene(scene_id, **kwargs) -> None:
+        await lamp._activate(scene_id)
+        raise LukeRobertsConnectionError("gone")
+
+    lamp.activate.side_effect = fail_after_scene
+    with pytest.raises(HomeAssistantError):
+        await turn_on(hass, MAIN, **{ATTR_EFFECT: "Entspannen", ATTR_BRIGHTNESS: 128})
+    attributes = hass.states.get(MAIN).attributes
+    assert attributes[ATTR_EFFECT] == "Entspannen"
+    assert attributes[ATTR_BRIGHTNESS] == percent_to_brightness(30)
+
+
+async def test_main_light_is_on_while_only_a_part_is_lit(
+    hass: HomeAssistant, setup_integration, lamp
+) -> None:
+    await turn_off(hass, MAIN)
+    await turn_on(hass, UP)
+    state = hass.states.get(MAIN)
+    assert state.state == STATE_ON
+    assert state.attributes[ATTR_EFFECT] is None
+    assert hass.states.get(SCENE).state == "Off"
 
 
 async def test_color_temp(hass: HomeAssistant, setup_integration, lamp) -> None:

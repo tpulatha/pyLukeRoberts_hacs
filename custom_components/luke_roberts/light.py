@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-import math
 from typing import Any
 
 from homeassistant.components.light import (
@@ -15,7 +14,6 @@ from homeassistant.components.light import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util.color import brightness_to_value, value_to_brightness
 from pylukeroberts.const import MAX_KELVIN, MIN_KELVIN, SCENE_OFF
 
 from .const import DOMAIN
@@ -44,7 +42,15 @@ async def async_setup_entry(
 
 def brightness_to_percent(brightness: int) -> int:
     """HA brightness 1..255 to 1..100 %, never rounding a lit lamp to 0 %."""
-    return math.ceil(brightness_to_value((1, 100), brightness))
+    return max(1, round(brightness * 100 / 255))
+
+
+def percent_to_brightness(percent: int) -> int:
+    """Percent reported by the lamp to HA brightness 1..255.
+
+    The library sends 99 % for 100 %, so both are full brightness.
+    """
+    return 255 if percent >= 99 else max(1, round(percent * 255 / 100))
 
 
 def clamp_kelvin(kelvin: int) -> int:
@@ -52,14 +58,11 @@ def clamp_kelvin(kelvin: int) -> int:
 
 
 class LukeRobertsLight(LukeRobertsEntity, LightEntity):
-    """The lamp as a whole: scene, brightness and color temperature.
-
-    HS color drives the uplight.
-    """
+    """The lamp as a whole: scene, brightness and color temperature."""
 
     _attr_name = None
     _attr_color_mode = ColorMode.COLOR_TEMP
-    _attr_supported_color_modes = {ColorMode.COLOR_TEMP, ColorMode.HS}
+    _attr_supported_color_modes = {ColorMode.COLOR_TEMP}
     _attr_supported_features = LightEntityFeature.EFFECT
     _attr_min_color_temp_kelvin = MIN_KELVIN
     _attr_max_color_temp_kelvin = MAX_KELVIN
@@ -72,9 +75,11 @@ class LukeRobertsLight(LukeRobertsEntity, LightEntity):
         return self.coordinator.data.lamp.is_on
 
     @property
-    def brightness(self) -> int | None:
+    def brightness(self) -> int:
+        # Home Assistant counts an unknown brightness as 0, so that dimming by a
+        # step would switch the lamp off.
         percent = self.coordinator.data.lamp.brightness
-        return None if percent is None else value_to_brightness((1, 100), percent)
+        return 255 if percent is None else percent_to_brightness(percent)
 
     @property
     def color_temp_kelvin(self) -> int | None:
@@ -82,7 +87,9 @@ class LukeRobertsLight(LukeRobertsEntity, LightEntity):
 
     @property
     def effect(self) -> str | None:
-        return self.coordinator.data.lamp.current_scene_name
+        lamp = self.coordinator.data.lamp
+        # The scene stays Off while only the uplight or downlight is lit.
+        return None if lamp.current_scene_id == SCENE_OFF else lamp.current_scene_name
 
     @property
     def effect_list(self) -> list[str]:
@@ -119,11 +126,6 @@ class LukeRobertsLight(LukeRobertsEntity, LightEntity):
             else brightness_to_percent(brightness),
             kelvin=None if kelvin is None else clamp_kelvin(kelvin),
         )
-        hs_color = kwargs.get(LightServiceArgument.HS_COLOR)
-        if hs_color is not None:
-            await self.coordinator.async_set_uplight(
-                PartState(is_on=True, brightness=255, hs_color=hs_color)
-            )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the lamp off."""
