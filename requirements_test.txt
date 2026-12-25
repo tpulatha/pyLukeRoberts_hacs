@@ -1,6 +1,7 @@
 # Official Home Assistant test package, pinned to HA 2026.12.3
 pytest-homeassistant[bluetooth]==2026.12.3
 pylukeroberts==0.9.0
+mypy==2.5.0
 
 # Requirements of the bluetooth and usb components of that HA release
 bleak==3.0.2

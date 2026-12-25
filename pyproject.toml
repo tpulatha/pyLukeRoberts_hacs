@@ -5,6 +5,11 @@ testpaths = ["tests"]
 addopts = "-p no:respx"
 pythonpath = ["."]
 
+[tool.mypy]
+strict = true
+implicit_reexport = true
+files = ["custom_components/luke_roberts"]
+
 [tool.ruff]
 target-version = "py314"
 
