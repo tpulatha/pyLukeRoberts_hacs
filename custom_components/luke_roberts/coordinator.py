@@ -5,12 +5,18 @@ from __future__ import annotations
 import logging
 import time
 
+from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 from pylukeroberts import (
     LampState,
+    LukeRobertsConnectionError,
     LukeRobertsError,
     LukeRobertsForbiddenError,
     LuvoLamp,
@@ -21,6 +27,30 @@ from .const import DOMAIN, SCENE_REFRESH_INTERVAL, UPDATE_INTERVAL
 _LOGGER = logging.getLogger(__name__)
 
 type LukeRobertsConfigEntry = ConfigEntry[LukeRobertsCoordinator]
+
+
+def device_not_found_placeholders(hass: HomeAssistant, address: str) -> dict[str, str]:
+    """Placeholders of the device_not_found message, including the reason."""
+    return {
+        "address": address,
+        "reason": bluetooth.async_address_reachability_diagnostics(
+            hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION
+        ),
+    }
+
+
+def _update_failed(err: LukeRobertsError) -> UpdateFailed:
+    """Translate a library error; an unreachable lamp is not worth an error log."""
+    cls = (
+        UpdateFailedUnreachable
+        if isinstance(err, LukeRobertsConnectionError)
+        else UpdateFailed
+    )
+    return cls(
+        translation_domain=DOMAIN,
+        translation_key="update_failed",
+        translation_placeholders={"error": str(err)},
+    )
 
 
 class LukeRobertsCoordinator(DataUpdateCoordinator[LampState]):
@@ -54,14 +84,19 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LampState]):
                 translation_domain=DOMAIN, translation_key="security_code"
             ) from err
         except LukeRobertsError as err:
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="update_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise _update_failed(err) from err
         self._scenes_read_at = time.monotonic()
 
     async def _async_update_data(self) -> LampState:
+        address = self.lamp.address
+        if not bluetooth.async_address_present(self.hass, address, connectable=True):
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN,
+                translation_key="device_not_found",
+                translation_placeholders=device_not_found_placeholders(
+                    self.hass, address
+                ),
+            )
         refresh_scenes = (
             time.monotonic() - self._scenes_read_at
             > SCENE_REFRESH_INTERVAL.total_seconds()
@@ -77,11 +112,7 @@ class LukeRobertsCoordinator(DataUpdateCoordinator[LampState]):
                 translation_domain=DOMAIN, translation_key="security_code"
             ) from err
         except LukeRobertsError as err:
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="update_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise _update_failed(err) from err
         if refresh_scenes:
             self._scenes_read_at = time.monotonic()
         return state

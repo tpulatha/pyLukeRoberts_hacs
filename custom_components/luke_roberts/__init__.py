@@ -10,7 +10,11 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from pylukeroberts import LuvoLamp
 
 from .const import DOMAIN
-from .coordinator import LukeRobertsConfigEntry, LukeRobertsCoordinator
+from .coordinator import (
+    LukeRobertsConfigEntry,
+    LukeRobertsCoordinator,
+    device_not_found_placeholders,
+)
 
 PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SELECT]
 
@@ -25,12 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LukeRobertsConfigEntry) 
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="device_not_found",
-            translation_placeholders={
-                "address": address,
-                "reason": bluetooth.async_address_reachability_diagnostics(
-                    hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION
-                ),
-            },
+            translation_placeholders=device_not_found_placeholders(hass, address),
         )
 
     lamp = LuvoLamp(

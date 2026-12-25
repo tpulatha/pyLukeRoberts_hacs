@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from pylukeroberts import LukeRobertsConnectionError, LukeRobertsForbiddenError
+from pylukeroberts import (
+    LukeRobertsBadCommandError,
+    LukeRobertsConnectionError,
+    LukeRobertsForbiddenError,
+)
+import pytest
 from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.components.diagnostics import (
     get_diagnostics_for_config_entry,
@@ -17,6 +23,24 @@ from pytest_homeassistant.components.diagnostics import (
 from custom_components.luke_roberts.const import SCENE_REFRESH_INTERVAL, UPDATE_INTERVAL
 
 from .conftest import ADDRESS
+
+LOGGER_NAME = "custom_components.luke_roberts.coordinator"
+
+
+async def poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Advance time to the next poll and wait for it."""
+    freezer.tick(UPDATE_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+def log_levels(caplog: pytest.LogCaptureFixture) -> list[int]:
+    """Levels above debug that the coordinator logged."""
+    return [
+        record.levelno
+        for record in caplog.records
+        if record.name == LOGGER_NAME and record.levelno > logging.DEBUG
+    ]
 
 
 async def test_setup_and_unload(hass: HomeAssistant, setup_integration, lamp) -> None:
@@ -64,10 +88,57 @@ async def test_poll_failure_marks_unavailable(
     hass: HomeAssistant, setup_integration, lamp, freezer: FrozenDateTimeFactory
 ) -> None:
     lamp.update.side_effect = LukeRobertsConnectionError("gone")
-    freezer.tick(UPDATE_INTERVAL)
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await poll(hass, freezer)
     assert hass.states.get("light.luvo").state == STATE_UNAVAILABLE
+
+
+async def test_poll_skipped_while_lamp_is_not_seen(
+    hass: HomeAssistant,
+    setup_integration,
+    lamp,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    lamp.update.reset_mock()
+    caplog.clear()
+    caplog.set_level(logging.DEBUG)
+    with patch(
+        "custom_components.luke_roberts.coordinator.bluetooth.async_address_present",
+        return_value=False,
+    ):
+        await poll(hass, freezer)
+        await poll(hass, freezer)
+        assert hass.states.get("light.luvo").state == STATE_UNAVAILABLE
+    lamp.update.assert_not_awaited()
+    assert log_levels(caplog) == [logging.INFO]
+
+    await poll(hass, freezer)
+    lamp.update.assert_awaited_once()
+    assert hass.states.get("light.luvo").state == STATE_ON
+
+
+@pytest.mark.parametrize(
+    ("error", "level"),
+    [
+        (LukeRobertsConnectionError("gone"), logging.INFO),
+        (LukeRobertsBadCommandError(0xBC), logging.ERROR),
+    ],
+)
+async def test_poll_failure_is_logged_once(
+    hass: HomeAssistant,
+    setup_integration,
+    lamp,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    error,
+    level,
+) -> None:
+    caplog.clear()
+    caplog.set_level(logging.DEBUG)
+    lamp.update.side_effect = error
+    await poll(hass, freezer)
+    await poll(hass, freezer)
+    assert log_levels(caplog) == [level]
 
 
 async def test_scene_list_is_refreshed_periodically(
